@@ -7,10 +7,11 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 const html = document.documentElement;
 const canvas = document.getElementById('gl');
 const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const OPT = window.PLANE3D || {};   // { transparent, still, pose: { yaw, elev, roll, scale } } — used by og/og-image.html
 
 let renderer;
 try {
-  renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+  renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: !!OPT.transparent, preserveDrawingBuffer: !!OPT.still, powerPreference: 'high-performance' });
   if (!renderer.getContext()) throw new Error('WebGL unavailable');
 } catch (err) {
   html.classList.remove('has-webgl'); html.classList.add('no-webgl');
@@ -19,7 +20,7 @@ try {
 }
 let DPR = Math.min(window.devicePixelRatio || 1, 1.75);
 renderer.setPixelRatio(DPR);
-renderer.setClearColor(0x06080c, 1);
+renderer.setClearColor(0x06080c, OPT.transparent ? 0 : 1);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.0;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -259,19 +260,22 @@ function wingGeo(b) {
 }
 const wingMesh = add(wingG, wingGeo(34.5), mat.wing);
 
-// T-tail
-const finGeo = loft([
-  { x: -20.2, y: 0.55, z: 0, c: 4.6, t: 0.12 },
-  { x: -23.65, y: R + 4.4, z: 0, c: 2.32, t: 0.11 },
-  { x: -23.78, y: R + 4.5, z: 0, c: 2.05, t: 0.09 }
-], { vertical: true, boot: 0.04, m: 0 });
-add(tail, finGeo, mat.fin);
+// T-tail at the end of the tail cone, as in the HEART planforms, with a dorsal fin ahead of it
 add(tail, loft([
-  { x: -24.95, y: R + 4.42, z: -3.98, c: 0.92, t: 0.08 }, { x: -24.85, y: R + 4.42, z: -3.88, c: 1.22, t: 0.1 },
-  { x: -23.9, y: R + 4.42, z: 0, c: 2.2, t: 0.11 },
-  { x: -24.85, y: R + 4.42, z: 3.88, c: 1.22, t: 0.1 }, { x: -24.95, y: R + 4.42, z: 3.98, c: 0.92, t: 0.08 }
+  { x: -18.2, y: R - 0.2, z: 0, c: 4.6, t: 0.04 },
+  { x: -22.35, y: R + 1.0, z: 0, c: 0.65, t: 0.05 }
+], { vertical: true, m: 0 }), mat.fin);
+add(tail, loft([
+  { x: -21.7, y: 0.6, z: 0, c: 4.8, t: 0.12 },
+  { x: -25.35, y: R + 4.4, z: 0, c: 2.4, t: 0.11 },
+  { x: -25.48, y: R + 4.5, z: 0, c: 2.12, t: 0.09 }
+], { vertical: true, boot: 0.04, m: 0 }), mat.fin);
+add(tail, loft([
+  { x: -26.62, y: R + 4.42, z: -4.0, c: 0.95, t: 0.08 }, { x: -26.5, y: R + 4.42, z: -3.9, c: 1.28, t: 0.1 },
+  { x: -25.55, y: R + 4.42, z: 0, c: 2.3, t: 0.11 },
+  { x: -26.5, y: R + 4.42, z: 3.9, c: 1.28, t: 0.1 }, { x: -26.62, y: R + 4.42, z: 4.0, c: 0.95, t: 0.08 }
 ], { boot: 0.05, m: 0 }), mat.wing);
-add(tail, new THREE.SphereGeometry(1, 24, 16), mat.white, { p: { x: -24.4, y: R + 4.42, z: 0 }, s: [1.3, 0.2, 0.16] }); // fin/tail bullet
+add(tail, new THREE.SphereGeometry(1, 24, 16), mat.white, { p: { x: -26.6, y: R + 4.42, z: 0 }, s: [1.4, 0.2, 0.16] }); // fin/tail bullet
 
 // nacelles, spinners, six-blade propellers
 const NAC_PROFILE = [[0, 0], [0.1, 0.02], [0.26, 0.5], [0.42, 1.4], [0.53, 2.6], [0.58, 3.8], [0.58, 5.0], [0.55, 5.9], [0.49, 6.6], [0.45, 6.95], [0.4, 7.15], [0, 7.18]];
@@ -476,10 +480,11 @@ function frame(now) {
   let arch = 'fc';
   if (w.id === 'hero') {
     const p = Math.min(1, Math.max(0, -sr.top / Math.max(1, sr.height)));
-    const bob = REDUCED ? 0 : 1;
+    const bob = REDUCED || OPT.still ? 0 : 1;
     P.elev = 0.34 + p * 0.25 - mouse.y * 0.06; P.yaw = -0.72 + mouse.x * 0.22 - p * 0.9; P.s *= 1.3;
     P.roll = bob * 0.09 * Math.sin(t * 0.7) - mouse.x * 0.08; P.pitch = 0.03 + bob * 0.02 * Math.sin(t * 0.9);
     P.y += bob * 0.35 * Math.sin(t * 0.8) + p * A.h * 0.9; P.x -= p * A.w * 0.25; P.s *= 1 - 0.35 * p; P.streak = 1 - p;
+    if (OPT.pose) { P.yaw += OPT.pose.yaw || 0; P.elev += OPT.pose.elev || 0; P.roll += OPT.pose.roll || 0; P.s *= OPT.pose.scale || 1; }
   } else if (w.id === 'heart') {
     const hs = heartState(); arch = hs.arch;
     P.elev = 0.92; P.yaw = -0.55 + drag.yaw + (REDUCED ? 0 : 0.22 * Math.sin(t * 0.22)); P.xray = hs.xray ? 1 : 0; P.grid = 1; P.prop = 5; P.s *= 1.08;
@@ -509,7 +514,7 @@ function frame(now) {
   const A2 = ARCH[S.arch];
   S.k = ease(S.k, A2.k, dt, 3.5); S.b = ease(S.b, A2.b, dt, 3.5); S.outer = ease(S.outer, S.arch === 'fc' || S.arch === 'te' ? 1 : 0, dt, 5);
 
-  body.scale.x = S.k; tail.position.x = -(S.k - 1) * L; wingMesh.scale.z = S.b / 34.5;
+  body.scale.x = S.k; tail.position.x = -(S.k - 1) * 25; wingMesh.scale.z = S.b / 34.5;
   const o = S.outer; nacOuter.visible = o > 0.02; nacOuter.scale.setScalar(Math.max(0.001, o < 1 ? 1 - Math.pow(1 - o, 3) : 1));
   setSkin(1 - 0.84 * S.xray);
   seatMat.opacity = 0.9 * S.xray; seats.visible = floorMesh.visible = S.xray > 0.02;
