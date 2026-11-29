@@ -24,11 +24,35 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter+Tight:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="style.css?v=7">
+  <script>
+    (function () {   // WebGL check before first paint, so the 2D fallbacks never flash
+      var c = document.createElement('canvas'), ok = false;
+      try { ok = !!(window.WebGLRenderingContext && (c.getContext('webgl2') || c.getContext('webgl'))); } catch (e) {}
+      document.documentElement.classList.add(ok ? 'has-webgl' : 'no-webgl', 'js');
+      setTimeout(function () { document.documentElement.classList.add('loaded'); }, 7500);
+    })();
+  </script>
+  <script type="importmap">
+    { "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/" } }
+  </script>
 </head>
 <body>
 
-  <!-- Scroll progress as a flight path -->
+  <!-- Pre-loader -->
+  <div class="loader" id="loader" aria-hidden="true">
+    <div class="loader-inner">
+      <div class="loader-plane" id="loaderPlane"></div>
+      <div class="loader-row"><span id="loaderMsg">Sizing the aircraft</span><span class="loader-num"><b id="loaderNum">0</b>%</span></div>
+      <div class="loader-bar"><i id="loaderBar"></i></div>
+    </div>
+  </div>
+
+  <!-- The 3D aircraft lives on this canvas, behind the page -->
+  <canvas id="gl" aria-hidden="true"></canvas>
+
   <div class="progress" aria-hidden="true"><div class="progress-fill"></div></div>
   <div class="cursor-dot" aria-hidden="true"></div>
   <div class="cursor-ring" aria-hidden="true"></div>
@@ -44,18 +68,18 @@
       <a href="#explore">Research</a>
       <a href="#journey">Journey</a>
       <a href="#publications">Publications</a>
-      <a href="#contact">Contact</a>
     </nav>
+    <button class="nav-k" id="kBtn" type="button" aria-label="Open quick search"><span>Search</span><kbd id="kKey">Ctrl K</kbd></button>
     <a href="#contact" class="nav-cta magnetic">Get in touch</a>
     <button class="nav-burger" aria-label="Open menu" aria-expanded="false"><span></span><span></span></button>
   </header>
 
+  <main id="page">
+
   <!-- HERO -->
-  <section id="top" class="hero">
+  <section id="top" class="hero window">
     <canvas id="flow" aria-hidden="true"></canvas>
     <div class="hero-glow" aria-hidden="true"></div>
-    <div class="hero-plane" id="heroPlane" aria-hidden="true"></div>
-
     <div class="container hero-inner">
       <div class="hero-text">
         <p class="eyebrow intro" style="--i:0"><span class="live"></span><span id="heroEyebrow"></span></p>
@@ -70,8 +94,27 @@
           <a class="btn btn-ghost magnetic" href="#publications">Publications</a>
         </div>
       </div>
+      <div class="hero-stage" id="heroStage" aria-hidden="true"><div class="hero-fallback" id="heroFallback"></div></div>
+    </div>
+    <div class="hero-hud intro" style="--i:6" aria-hidden="true">
+      <span><i class="dot"></i>Real-time 3D</span>
+      <span>Hydrogen fuel-cell configuration · four electric propellers</span>
+    </div>
+    <p class="hero-hint"><span class="hint-dot"></span>Move your cursor — it's a cylinder in potential flow</p>
+    <a class="scroll-cue" href="#about" aria-label="Scroll down"><span></span></a>
+  </section>
 
-      <div class="hero-photo intro" style="--i:3">
+  <!-- MARQUEE -->
+  <div class="marquee" aria-hidden="true"><div class="marquee-track" id="marquee"></div></div>
+
+  <!-- ABOUT -->
+  <section id="about" class="section">
+    <div class="container about-grid">
+      <div>
+        <p class="label" data-reveal>01 — About</p>
+        <p class="words" id="profileText"></p>
+      </div>
+      <div class="about-photo" data-reveal>
         <div class="photo-card" id="photoCard">
           <img id="heroPhoto" alt="Portrait of Salvatore Trepiccione">
           <div class="photo-shine"></div>
@@ -79,26 +122,12 @@
         <svg class="badge" viewBox="0 0 140 140" aria-hidden="true">
           <defs><path id="badgeCircle" d="M70,70 m-52,0 a52,52 0 1,1 104,0 a52,52 0 1,1 -104,0"/></defs>
           <circle cx="70" cy="70" r="68" class="badge-bg"/>
-          <text class="badge-text"><textPath href="#badgeCircle">PHD · AIRCRAFT DESIGN · HYDROGEN · MDO · HEART · </textPath></text>
+          <text class="badge-text" id="badgeText"><textPath href="#badgeCircle" id="badgePath">AIRCRAFT DESIGN ✦ HYDROGEN ✦ MDO ✦ HEART ✦</textPath></text>
           <path class="badge-plane" d="M70 46l3 15 14 7v3l-14-3-1.5 11 5 4v2.5l-6.5-1.5-6.5 1.5v-2.5l5-4L67 68l-14 3v-3l14-7z"/>
         </svg>
       </div>
     </div>
-
-    <p class="hero-hint"><span class="hint-dot"></span>Move your cursor — it's a cylinder in potential flow</p>
-    <a class="scroll-cue" href="#about" aria-label="Scroll down"><span></span></a>
-  </section>
-
-  <!-- MARQUEE -->
-  <div class="marquee" aria-hidden="true">
-    <div class="marquee-track" id="marquee"></div>
-  </div>
-
-  <!-- ABOUT -->
-  <section id="about" class="section">
     <div class="container">
-      <p class="label" data-reveal>01 — About</p>
-      <p class="words" id="profileText"></p>
       <div class="stats" id="stats"></div>
       <div class="flight-card" id="phdFlight" data-reveal></div>
     </div>
@@ -108,28 +137,35 @@
   <section id="now" class="section section-alt">
     <div class="container">
       <p class="label" data-reveal>02 — Now</p>
-      <h2 class="h2" data-reveal>What I'm <em>working on.</em></h2>
+      <h2 class="h2 split">What I'm <em>working on.</em></h2>
       <div class="now-grid" id="nowGrid"></div>
     </div>
   </section>
 
-  <!-- HEART -->
-  <section id="heart" class="section section-alt">
-    <div class="container">
-      <p class="label" data-reveal>03 — HEART</p>
-      <h2 class="h2" data-reveal>One tool. <em>Every</em> architecture.</h2>
-      <p class="lead" data-reveal><strong>HEART</strong> — Hybrid-Electric Aircraft Research Tool — is the object-oriented MATLAB design environment I lead. It sizes kerosene, hydrogen fuel-cell and turboelectric regional aircraft on equal footing. Pick an architecture and hover the components.</p>
-
-      <div class="arch-tabs" role="tablist" id="archTabs" data-reveal></div>
-      <div class="arch-stage" data-reveal>
-        <div class="arch-visual" id="archVisual"></div>
-        <div class="arch-info" id="archInfo" aria-live="polite"></div>
-      </div>
-      <div class="legend" data-reveal>
-        <span><i class="sw kero"></i>Kerosene</span>
-        <span><i class="sw h2"></i>Liquid hydrogen</span>
-        <span><i class="sw elec"></i>Electric power</span>
-        <span><i class="sw batt"></i>Battery</span>
+  <!-- HEART (pinned: scrolling switches the architecture) -->
+  <section id="heart" class="heart-pin window">
+    <div class="heart-sticky">
+      <div class="container heart-grid">
+        <div class="heart-panel">
+          <p class="label">03 — HEART</p>
+          <h2 class="h2 h2-sm split">One tool. <em>Every</em> architecture.</h2>
+          <p class="heart-lead"><strong>HEART</strong> — Hybrid-Electric Aircraft Research Tool — is the object-oriented MATLAB design environment I lead. It sizes kerosene, hydrogen fuel-cell and hybrid aircraft on equal footing.</p>
+          <div class="arch-tabs" role="tablist" id="archTabs"></div>
+          <div class="arch-card" id="archInfo" aria-live="polite"></div>
+          <div class="heart-tools">
+            <button class="xray" id="xrayBtn" type="button" aria-pressed="true"><i></i>X-ray</button>
+            <div class="legend">
+              <span><i class="sw kero"></i>Kerosene</span><span><i class="sw lh2"></i>LH₂</span>
+              <span><i class="sw elec"></i>Electric</span><span><i class="sw batt"></i>Battery</span>
+            </div>
+          </div>
+        </div>
+        <div class="heart-stage" id="heartStage">
+          <div class="heart-fallback" id="archVisual"></div>
+          <div class="heart-hud"><span id="hudArch"></span><span id="hudNote"></span></div>
+          <div class="heart-progress" id="heartProgress"></div>
+          <p class="heart-hint">Scroll to switch · drag to rotate · hover a component</p>
+        </div>
       </div>
     </div>
   </section>
@@ -138,7 +174,7 @@
   <section id="loop" class="section">
     <div class="container">
       <p class="label" data-reveal>04 — Two workflows</p>
-      <h2 class="h2" data-reveal>Size one aircraft, <em>or a thousand.</em></h2>
+      <h2 class="h2 split">Size one aircraft, <em>or a thousand.</em></h2>
       <div class="wf-grid">
         <div data-reveal>
           <div class="arch-tabs" role="tablist" id="wfTabs"></div>
@@ -156,14 +192,13 @@
   <section id="explore" class="section section-alt">
     <div class="container">
       <p class="label" data-reveal>05 — Design exploration</p>
-      <h2 class="h2" data-reveal>From a thousand designs to <em>one.</em></h2>
-      <p class="lead" data-reveal>Design of experiments samples the space, a response surface learns it, and SQP walks to the best design that still meets every top-level requirement — span, field lengths, approach speed, MTOW.</p>
-
+      <h2 class="h2 split">From a thousand designs to <em>one.</em></h2>
+      <p class="lead" data-reveal>The design of experiments flies a grid of designs, a response surface interpolates the results, and a constrained optimiser finds the best design that still meets every top-level requirement — span, field lengths, approach speed, MTOW.</p>
       <div class="explore">
         <div class="explore-steps" id="exploreSteps" data-reveal>
-          <button data-step="0"><b>01</b><span>Design of experiments</span><small>Space-filling samples of the design variables</small></button>
-          <button data-step="1"><b>02</b><span>Response surface</span><small>A quadratic surrogate fitted to the samples</small></button>
-          <button data-step="2"><b>03</b><span>SQP optimisation</span><small>Constrained search on the surrogate</small></button>
+          <button data-step="0"><b>01</b><span>Design of experiments</span><small>A full grid of design points, each sized to convergence</small></button>
+          <button data-step="1"><b>02</b><span>Response surface</span><small>A surrogate interpolated through the flown points</small></button>
+          <button data-step="2"><b>03</b><span>Constrained optimum</span><small>fmincon on the surface, inside the TLAR limits</small></button>
           <button class="replay" data-step="replay">↻ Replay</button>
         </div>
         <div class="explore-canvas" data-reveal>
@@ -178,7 +213,7 @@
   <section id="journey" class="section">
     <div class="container">
       <p class="label" data-reveal>06 — Flight log</p>
-      <h2 class="h2" data-reveal>From the Canadair <em>to hydrogen.</em></h2>
+      <h2 class="h2 split">From the Canadair <em>to hydrogen.</em></h2>
       <div class="timeline" id="timeline">
         <div class="tl-track"><div class="tl-fill"></div><div class="tl-plane" id="tlPlane"></div></div>
       </div>
@@ -189,9 +224,9 @@
   <section id="map" class="section section-alt">
     <div class="container">
       <p class="label" data-reveal>07 — Where the research flies</p>
-      <h2 class="h2" data-reveal>Naples, <em>and everywhere after.</em></h2>
+      <h2 class="h2 split">Naples, <em>and everywhere after.</em></h2>
       <div class="map-wrap" data-reveal>
-        <div class="map-box"><svg id="mapSvg" viewBox="0 0 1000 560" role="img" aria-label="World map of conferences and teaching"></svg></div>
+        <div class="map-box"><svg id="mapSvg" viewBox="0 0 1000 560" role="img" aria-label="World map of conferences, teaching and research stays"></svg></div>
         <ul class="map-list" id="mapList"></ul>
       </div>
     </div>
@@ -202,14 +237,14 @@
     <div class="container">
       <p class="label" data-reveal>08 — Publications</p>
       <div class="pub-head">
-        <h2 class="h2" data-reveal>Papers & <em>reports.</em></h2>
+        <h2 class="h2 split">Papers &amp; <em>reports.</em></h2>
         <div class="filters" id="pubFilters" data-reveal></div>
       </div>
       <div class="pubs" id="pubs"></div>
     </div>
   </section>
 
-  <!-- TEACHING (+ theses when present) -->
+  <!-- TEACHING -->
   <section id="teaching" class="section section-alt">
     <div class="container">
       <p class="label" data-reveal>09 — Teaching &amp; supervision</p>
@@ -232,21 +267,21 @@
   <section id="skills" class="section">
     <div class="container">
       <p class="label" data-reveal>10 — Toolbox</p>
-      <h2 class="h2" data-reveal>What I <em>work with.</em></h2>
+      <h2 class="h2 split">What I <em>work with.</em></h2>
       <div class="bento" id="bento"></div>
     </div>
   </section>
 
-  <!-- CONTACT -->
-  <section id="contact" class="contact">
+  <!-- CONTACT (the aircraft takes off on the 3D runway) -->
+  <section id="contact" class="contact window">
+    <div class="contact-glow" aria-hidden="true"></div>
     <div class="runway-scene" aria-hidden="true">
-      <div class="sky-stars"></div>
       <div class="takeoff" id="takeoff"></div>
       <div class="runway"><div class="runway-marks"></div></div>
     </div>
     <div class="container contact-inner">
       <p class="label" data-reveal>11 — Contact</p>
-      <h2 class="contact-title" data-reveal>Let's design the aircraft <em>of 2040.</em></h2>
+      <h2 class="contact-title split">Let's design the aircraft <em>of 2040.</em></h2>
       <div class="contact-actions" data-reveal>
         <a class="btn btn-primary btn-xl magnetic" id="mailBtn" href="#">Email me</a>
         <button class="btn btn-ghost btn-xl magnetic" id="copyBtn" type="button">Copy address</button>
@@ -255,19 +290,33 @@
     </div>
     <footer class="footer container">
       <span id="footName"></span>
-      <span>Built with care in Naples · <a href="#top">Back to top ↑</a></span>
+      <span>Built in Naples with three.js &amp; Motion · <a href="#top">Back to top ↑</a></span>
     </footer>
   </section>
+
+  </main>
 
   <div class="mobile-menu" id="mobileMenu" hidden>
     <a href="#about">About</a><a href="#now">Now</a><a href="#heart">HEART</a><a href="#explore">Research</a>
     <a href="#journey">Journey</a><a href="#publications">Publications</a><a href="#contact">Contact</a>
   </div>
 
+  <!-- Quick search (Ctrl/⌘ K) -->
+  <div class="palette" id="palette" hidden>
+    <div class="palette-box" role="dialog" aria-modal="true" aria-label="Quick search">
+      <div class="palette-in"><span aria-hidden="true">⌕</span><input id="palInput" type="text" placeholder="Jump to a section, open a paper, copy my email…" autocomplete="off" spellcheck="false"></div>
+      <ul id="palList" role="listbox"></ul>
+      <div class="palette-foot"><span><kbd>↑</kbd><kbd>↓</kbd> navigate</span><span><kbd>↵</kbd> open</span><span><kbd>esc</kbd> close</span></div>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/lenis@1.1.13/dist/lenis.min.js" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/motion@11.11.17/dist/motion.js" defer></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js" defer></script>
-  <script src="data.js" defer></script>
-  <script src="aircraft.js" defer></script>
-  <script src="app.js" defer></script>
+  <script src="data.js?v=3" defer></script>
+  <script src="aircraft.js?v=3" defer></script>
+  <script src="app.js?v=4" defer></script>
+  <script type="module" src="plane3d.js?v=9"></script>
 </body>
 </html>

@@ -46,20 +46,45 @@
   var planform = window.Aircraft.planform, setArch = window.Aircraft.setArch;
 
   /* =======================================================
-     Hero: potential-flow field + flying hydrogen-electric aircraft
+     Smooth scrolling (Lenis) and in-page links
+     ======================================================= */
+  var lenis = null, M = window.Motion || null;
+  if (window.Lenis && !REDUCED) {
+    lenis = new window.Lenis({ lerp: 0.085, wheelMultiplier: 1 });
+    (function raf(t) { lenis.raf(t); requestAnimationFrame(raf); })(performance.now());
+  }
+  function scrollToTarget(t, offset) {
+    var y = t === 0 ? 0 : t.getBoundingClientRect().top + window.scrollY + (offset == null ? -64 : offset);
+    if (lenis) lenis.scrollTo(y, { duration: 1.5 }); else window.scrollTo({ top: y, behavior: REDUCED ? 'auto' : 'smooth' });
+  }
+  document.addEventListener('click', function (e) {
+    var a = e.target.closest && e.target.closest('a[href^="#"]');
+    if (!a) return;
+    var id = a.getAttribute('href'), t = id === '#top' || id === '#' ? 0 : document.getElementById(id.slice(1));
+    if (t === null || (id === '#' && a.id === 'mailBtn')) return;
+    e.preventDefault(); scrollToTarget(t, id === '#heart' ? 0 : null);
+  });
+
+  /* 2D fallbacks, used only when WebGL is not available */
+  function renderFallbacks() {
+    if (!document.documentElement.classList.contains('no-webgl')) return;
+    var hf = $('#heroFallback'), af = $('#archVisual');
+    if (hf && !hf.firstChild) { hf.innerHTML = planform(); setArch(hf, 'fc'); var n = $('.stretch-note', hf); if (n) n.remove(); }
+    if (af && !af.firstChild) { af.innerHTML = planform(); setArch(af, (window.HEART || {}).arch || 'conv'); }
+  }
+  renderFallbacks();
+  window.addEventListener('plane3d:ready', renderFallbacks);
+
+  /* =======================================================
+     Hero: potential-flow field behind the 3D aircraft
      ======================================================= */
   (function hero() {
     var hero = $('.hero'), cv = $('#flow'), ctx = cv.getContext('2d');
-    var planeEl = $('#heroPlane');
-    planeEl.innerHTML = planform();
-    setArch(planeEl, 'fc');
-    $('.stretch-note', planeEl).remove();
-
     var ring = document.createElement('div');
-    ring.style.cssText = 'position:absolute;left:0;top:0;border-radius:50%;border:1px dashed rgba(139,255,156,.35);pointer-events:none;z-index:1;will-change:transform';
+    ring.className = 'flow-ring';
     hero.insertBefore(ring, $('.hero-inner'));
 
-    var W, H, dpr, parts = [], sparks = [];
+    var W, H, dpr, parts = [];
     var obs = { x: 0, y: 0, R: 64 }, mouse = { x: 0, y: 0, t: -1e9 };
     var running = true, last = performance.now();
 
@@ -72,59 +97,39 @@
     function resize() {
       W = cv.clientWidth; H = cv.clientHeight; dpr = Math.min(2, window.devicePixelRatio || 1);
       cv.width = W * dpr; cv.height = H * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      obs.R = clamp(Math.min(W, H) * 0.075, 40, 80);
-      var n = Math.round(clamp(W * H / 2000, 220, 800));
+      obs.R = clamp(Math.min(W, H) * 0.07, 40, 76);
+      var n = Math.round(clamp(W * H / 2200, 200, 720));
       parts = []; for (var i = 0; i < n; i++) parts.push(spawn({}, true));
-      if (!mouse.t || mouse.t < 0) { obs.x = W * 0.66; obs.y = H * 0.5; }
+      obs.x = W * 0.3; obs.y = H * 0.7;
       ring.style.width = ring.style.height = obs.R * 2 + 'px';
     }
     hero.addEventListener('pointermove', function (e) {
       var r = hero.getBoundingClientRect();
       mouse.x = e.clientX - r.left; mouse.y = e.clientY - r.top; mouse.t = performance.now();
     });
-
     var buckets = [[], [], []];
-    var COLORS = ['rgba(94,231,255,.11)', 'rgba(94,231,255,.42)', 'rgba(139,255,156,.9)'];
-
-    function planePose(now) {
-      var w = planeEl.offsetWidth, h = w * 540 / 600;
-      var T = 15000, t = (now % T) / T;
-      var pos = function (t) {
-        return [lerp(-0.35 * W, 1.25 * W, t), lerp(0.92 * H, 0.08 * H, t) + Math.sin(t * Math.PI * 2) * 0.07 * H];
-      };
-      var a = pos(t), b = pos(t + 0.002);
-      var ang = Math.atan2(b[1] - a[1], b[0] - a[0]);
-      return { x: a[0], y: a[1], ang: ang, w: w, h: h, s: w / 600 };
-    }
+    var COLORS = ['rgba(94,231,255,.10)', 'rgba(94,231,255,.38)', 'rgba(139,255,156,.85)'];
 
     function frame(now) {
       if (!running) return;
       var dt = clamp((now - last) / 16.67, 0.2, 3); last = now;
-
-      // obstacle follows the mouse, or wanders when idle
       var idle = now - mouse.t > 2500;
-      var tx = idle ? W * 0.68 + Math.cos(now / 3200) * W * 0.14 : mouse.x;
-      var ty = idle ? H * 0.52 + Math.sin(now / 2300) * H * 0.22 : mouse.y;
+      var tx = idle ? W * 0.32 + Math.cos(now / 3200) * W * 0.16 : mouse.x;
+      var ty = idle ? H * 0.62 + Math.sin(now / 2300) * H * 0.2 : mouse.y;
       obs.x += (tx - obs.x) * 0.08 * dt; obs.y += (ty - obs.y) * 0.08 * dt;
       ring.style.transform = 'translate(' + (obs.x - obs.R) + 'px,' + (obs.y - obs.R) + 'px)';
 
       ctx.globalCompositeOperation = 'destination-out';
-      ctx.fillStyle = 'rgba(0,0,0,.07)';
-      ctx.fillRect(0, 0, W, H);
+      ctx.fillStyle = 'rgba(0,0,0,.07)'; ctx.fillRect(0, 0, W, H);
       ctx.globalCompositeOperation = 'source-over';
-
-      // Uniform flow past a cylinder: u = U(1 - R²(x²-y²)/r⁴), v = -U(2R²xy/r⁴)
+      // uniform flow past a cylinder: u = U(1 - R²(x²-y²)/r⁴), v = -U(2R²xy/r⁴)
       var U = 1.5 * dt, R2 = obs.R * obs.R;
       buckets[0].length = buckets[1].length = buckets[2].length = 0;
       for (var i = 0; i < parts.length; i++) {
-        var p = parts[i];
-        var dx = p.x - obs.x, dy = p.y - obs.y, r2 = dx * dx + dy * dy;
+        var p = parts[i], dx = p.x - obs.x, dy = p.y - obs.y, r2 = dx * dx + dy * dy;
         if (r2 < R2 * 1.04) { spawn(p, false); continue; }
-        var r4 = r2 * r2;
-        var u = U * (1 - R2 * (dx * dx - dy * dy) / r4);
-        var v = -U * (2 * R2 * dx * dy / r4);
-        var sp = Math.sqrt(u * u + v * v) / U;
-        var b = sp > 1.4 ? 2 : sp > 1.06 ? 1 : 0;
+        var r4 = r2 * r2, u = U * (1 - R2 * (dx * dx - dy * dy) / r4), v = -U * (2 * R2 * dx * dy / r4);
+        var sp = Math.sqrt(u * u + v * v) / U, b = sp > 1.4 ? 2 : sp > 1.06 ? 1 : 0;
         buckets[b].push(p.x, p.y, p.x + u, p.y + v);
         p.x += u; p.y += v; p.age += dt;
         if (p.x > W + 10 || p.y < -10 || p.y > H + 10 || p.age > p.life) spawn(p, false);
@@ -136,39 +141,11 @@
         for (var j = 0; j < B.length; j += 4) { ctx.moveTo(B[j], B[j + 1]); ctx.lineTo(B[j + 2], B[j + 3]); }
         ctx.stroke();
       }
-
-      // aircraft + electric contrails from the nacelles
-      var pose = planePose(now);
-      planeEl.style.transform = 'translate(' + (pose.x - pose.w / 2) + 'px,' + (pose.y - pose.h / 2) + 'px) rotate(' + (pose.ang + Math.PI / 2) + 'rad)';
-      var ca = Math.cos(pose.ang), sa = Math.sin(pose.ang);
-      [[-12, -150], [-12, -64], [-12, 64], [-12, 150], [-206, 0]].forEach(function (o, idx) {
-        var lx = o[0] * pose.s, ly = o[1] * pose.s;
-        var x = pose.x + lx * ca - ly * sa, y = pose.y + lx * sa + ly * ca;
-        if (idx < 4 || Math.random() < 0.3) {
-          sparks.push({ x: x, y: y, vx: -ca * 1.2 + (Math.random() - 0.5) * 0.5, vy: -sa * 1.2 + (Math.random() - 0.5) * 0.5, life: 1, c: idx === 4 ? '94,231,255' : '139,255,156' });
-        }
-      });
-      ctx.globalCompositeOperation = 'lighter';
-      for (var m = sparks.length - 1; m >= 0; m--) {
-        var s = sparks[m];
-        s.x += s.vx * dt; s.y += s.vy * dt; s.life -= 0.018 * dt;
-        if (s.life <= 0) { sparks.splice(m, 1); continue; }
-        ctx.fillStyle = 'rgba(' + s.c + ',' + (s.life * 0.55).toFixed(3) + ')';
-        ctx.beginPath(); ctx.arc(s.x, s.y, 1.6 * s.life + 0.4, 0, 6.283); ctx.fill();
-      }
-      ctx.globalCompositeOperation = 'source-over';
-
       requestAnimationFrame(frame);
     }
-
     resize();
     window.addEventListener('resize', resize);
-    if (REDUCED) {
-      var pose = planePose(5200);
-      planeEl.style.transform = 'translate(' + (pose.x - pose.w / 2) + 'px,' + (pose.y - pose.h / 2) + 'px) rotate(' + (pose.ang + Math.PI / 2) + 'rad)';
-      ring.remove();
-      return;
-    }
+    if (REDUCED) { ring.remove(); return; }
     onVisible(hero, function (vis) {
       if (vis && !running) { running = true; last = performance.now(); requestAnimationFrame(frame); }
       else if (!vis) running = false;
@@ -195,7 +172,7 @@
 
   /* Photo tilt + shine */
   (function tilt() {
-    var wrap = $('.hero-photo'), card = $('#photoCard');
+    var wrap = $('.about-photo'), card = $('#photoCard');
     if (!FINE || REDUCED) return;
     wrap.addEventListener('pointermove', function (e) {
       var r = card.getBoundingClientRect();
@@ -219,7 +196,7 @@
 
   $('#stats').innerHTML = D.stats.map(function (s, i) {
     return '<div class="stat" data-reveal style="--d:' + (i * 0.08) + 's"><b data-count="' + s.value + '" data-dec="' + (s.decimals || 0) + '" data-pre="' + esc(s.prefix || '') + '" data-suf="' + esc(s.suffix || '') + '">' +
-      esc((s.prefix || '') + '0' + (s.suffix || '')) + '</b><span>' + esc(s.label) + '</span></div>';
+      esc((s.prefix || '') + s.value.toLocaleString('en-US', { minimumFractionDigits: s.decimals || 0, maximumFractionDigits: s.decimals || 0 }) + (s.suffix || '')) + '</b><span>' + esc(s.label) + '</span></div>';
   }).join('');
   function countUp(el) {
     var target = +el.dataset.count, dec = +el.dataset.dec, t0 = performance.now(), dur = 1800;
@@ -243,7 +220,7 @@
     var mon = function (d) { return d.toLocaleString('en-US', { month: 'short' }).toUpperCase() + ' ’' + String(d.getFullYear()).slice(2); };
     var el = $('#phdFlight');
     el.innerHTML =
-      '<div class="fc-top"><span>Flight PHD-XL · Doctoral programme</span><span class="status"><span class="live"></span>' + (pct < 1 ? 'En route · ' + pctTxt : 'Landed') + '</span></div>' +
+      '<div class="fc-top"><span>Doctoral programme · XL cycle</span><span class="status"><span class="live"></span>' + (pct < 1 ? 'En route · ' + pctTxt : 'Landed') + '</span></div>' +
       '<div class="fc-route">' +
         '<div class="fc-city"><b>' + mon(from) + '</b><span>Departure · PhD start</span></div>' +
         '<div class="fc-bar"><i></i><span class="fc-pct">' + pctTxt + '</span>' + glyph(90, 'fc-plane') + '</div>' +
@@ -272,62 +249,67 @@
   } else { $('#now').remove(); }
 
   /* =======================================================
-     HEART architecture viewer
+     HEART: pinned section, scrolling switches the architecture
      ======================================================= */
   var ARCHS = [
-    { id: 'conv', short: 'Kerosene', name: 'Kerosene turboprop', tag: 'Reference configuration',
-      chain: 'Kerosene → gas turbine → propeller',
+    { id: 'conv', short: 'Kerosene', name: 'Kerosene turboprop', tag: 'Reference configuration', hud: 'Two turboprops · kerosene in the wing box',
+      chain: 'Kerosene → gas turbines → two propellers',
       desc: 'The yardstick every alternative is measured against, sized under exactly the same top-level requirements as the hybrid concepts.',
-      points: ['Mission module benchmarked against ATR 72-500 block-fuel data — within 0.5 %', 'Segment-based mission and field performance', 'Same TLARs as every other architecture'] },
-    { id: 'fc', short: 'LH₂ fuel cell', name: 'Hydrogen fuel cell', tag: 'Zero in-flight CO₂',
+      points: ['Mission module benchmarked against ATR 72-500 block-fuel data — within 0.5 %', 'Segment-based mission and field performance'] },
+    { id: 'fc', short: 'LH₂ fuel cell', name: 'Hydrogen fuel cell', tag: 'Zero in-flight CO₂', hud: 'Four electric propellers · LH₂ tanks behind the cabin',
       chain: 'LH₂ → fuel cells → electric motors → four propellers',
-      desc: 'Liquid hydrogen from cryogenic tanks behind the cabin feeds a fuel-cell stack in every nacelle, and electric motors turn four propellers.',
-      points: ['Cryogenic LH₂ tank surrogate inside the sizing loop', 'Outer loop stretches the fuselage until the tank fits', 'Per-source energy bookkeeping along the mission'] },
-    { id: 'te', short: 'GT + FC', name: 'Turbo-electric GT + FC', tag: 'Dual fuel',
-      chain: 'Kerosene → turbogenerators + LH₂ → fuel cells → electric motors → four propellers',
+      desc: 'Liquid hydrogen from cryogenic tanks behind the cabin feeds a fuel-cell stack in every nacelle; electric motors turn four propellers.',
+      points: ['Cryogenic tank surrogate inside the sizing loop', 'The fuselage stretches until the tanks fit'] },
+    { id: 'te', short: 'GT + FC', name: 'Turbo-electric GT + FC', tag: 'Dual fuel', hud: 'Turbogenerators + fuel cells · four propellers',
+      chain: 'Kerosene → turbogenerators + LH₂ → fuel cells → four electric propellers',
       desc: 'Gas turbines and fuel cells share the job: kerosene feeds turbogenerators, hydrogen feeds fuel cells, and both power four electric propellers.',
-      points: ['Dual storage: kerosene wing tanks plus cryogenic LH₂ tanks', 'Electric power distributed to four propulsors', 'Compared on equal footing with the other concepts'] },
-    { id: 'sp', short: '4-source SPPH', name: 'Four-source serial-parallel hybrid', tag: 'MSc thesis · SHARP',
+      points: ['Kerosene wing tanks plus cryogenic LH₂ tanks', 'Electric power distributed to four propulsors'] },
+    { id: 'sp', short: '4-source SPPH', name: 'Four-source serial-parallel hybrid', tag: 'MSc thesis · SHARP', hud: 'Gas turbine · fuel cell · two battery packs',
       chain: 'Gas turbine + fuel cell + battery A + battery B → propellers',
       desc: 'From my MSc thesis: I extended the SHARP Java API from three to four energy sources in a serial-parallel partial-hybrid architecture.',
-      points: ['Benchmarked against conventional powerplants', 'Applied to the aircraft of the EU HERA project', 'Quantified the CO₂ reduction towards the 2050 targets'] }
+      points: ['Applied to the aircraft of the EU HERA project', 'Quantified the CO₂ reduction towards the 2050 targets'] }
   ];
-  (function heartViewer() {
-    var vis = $('#archVisual'), info = $('#archInfo'), tabs = $('#archTabs');
-    vis.innerHTML = planform();
+  window.HEART = { arch: 'conv', xray: true };
+  (function heart() {
+    var sec = $('#heart'), tabs = $('#archTabs'), info = $('#archInfo'), prog = $('#heartProgress');
+    var hud = $('#hudArch'), note = $('#hudNote'), xbtn = $('#xrayBtn'), fb = $('#archVisual');
     tabs.innerHTML = ARCHS.map(function (a, i) {
-      return '<button role="tab" data-id="' + a.id + '" aria-selected="' + (i === 0) + '">' + esc(a.short) + '</button>';
+      return '<button role="tab" data-i="' + i + '" aria-selected="' + (i === 0) + '">' + esc(a.short) + '</button>';
     }).join('');
-    var current = null, userPicked = false, timer = null;
-
-    function show(id) {
-      if (id === current) return; current = id;
-      var a = ARCHS.filter(function (x) { return x.id === id; })[0];
-      setArch(vis, id);
-      $$('button', tabs).forEach(function (b) { b.setAttribute('aria-selected', b.dataset.id === id); });
-      info.innerHTML = '<div class="fade"><span class="tag">' + esc(a.tag) + '</span></div>' +
-        '<h3 class="fade" style="animation-delay:.05s">' + esc(a.name) + '</h3>' +
-        '<p class="fade" style="animation-delay:.1s">' + esc(a.desc) + '</p>' +
-        '<div class="chain fade" style="animation-delay:.15s">' + esc(a.chain) + '</div>' +
-        '<ul class="fade" style="animation-delay:.2s">' + a.points.map(function (p) { return '<li>' + esc(p) + '</li>'; }).join('') + '</ul>';
+    prog.innerHTML = ARCHS.map(function (a) { return '<i title="' + esc(a.name) + '"></i>'; }).join('');
+    var cur = -1;
+    function show(i) {
+      if (i === cur) return; cur = i;
+      var a = ARCHS[i];
+      window.HEART.arch = a.id;
+      window.dispatchEvent(new CustomEvent('heart:arch', { detail: a.id }));
+      if (fb.firstChild) setArch(fb, a.id);
+      $$('button', tabs).forEach(function (b, k) { b.setAttribute('aria-selected', k === i); });
+      $$('i', prog).forEach(function (d, k) { d.classList.toggle('on', k === i); d.classList.toggle('done', k < i); });
+      hud.textContent = a.name; note.textContent = a.hud;
+      info.innerHTML = '<span class="tag">' + esc(a.tag) + '</span><h3>' + esc(a.name) + '</h3><p>' + esc(a.desc) + '</p>' +
+        '<div class="chain">' + esc(a.chain) + '</div><ul>' + a.points.map(function (p) { return '<li>' + esc(p) + '</li>'; }).join('') + '</ul>';
+      if (M && !REDUCED) M.animate(info.children, { opacity: [0, 1], transform: ['translateY(14px)', 'translateY(0px)'] }, { duration: 0.55, delay: M.stagger(0.05), ease: [0.22, 1, 0.36, 1] });
     }
+    function progress() {
+      var r = sec.getBoundingClientRect();
+      return clamp(-r.top / Math.max(1, r.height - window.innerHeight), 0, 0.9999);
+    }
+    window.updateHeart = function () { show(Math.floor(progress() * ARCHS.length)); };
     tabs.addEventListener('click', function (e) {
       var b = e.target.closest('button'); if (!b) return;
-      userPicked = true; clearInterval(timer); show(b.dataset.id);
+      var i = +b.dataset.i, top = sec.getBoundingClientRect().top + window.scrollY;
+      var y = top + ((i + 0.5) / ARCHS.length) * (sec.offsetHeight - window.innerHeight);
+      if (lenis) lenis.scrollTo(y, { duration: 1.2 }); else window.scrollTo({ top: y, behavior: 'smooth' });
     });
-    show('conv');
-    onVisible(vis, function (v) {
-      clearInterval(timer);
-      if (v && !userPicked && !REDUCED) {
-        timer = setInterval(function () {
-          var i = ARCHS.findIndex(function (a) { return a.id === current; });
-          show(ARCHS[(i + 1) % ARCHS.length].id);
-        }, 5200);
-      }
-    }, { threshold: 0.4 });
+    xbtn.addEventListener('click', function () {
+      window.HEART.xray = !window.HEART.xray;
+      xbtn.setAttribute('aria-pressed', window.HEART.xray);
+    });
+    show(0);
   })();
 
-  /* Tooltip for aircraft components */
+  /* Tooltip for the 2D fallback drawing */
   (function tooltips() {
     var tip = $('.tooltip');
     document.addEventListener('pointerover', function (e) {
@@ -494,9 +476,9 @@
     var LIM = 1.2;
 
     // Latin hypercube sample
-    var N = 36, px = [], py = [];
-    for (var i = 0; i < N; i++) { px.push((i + rnd()) / N); py.push((i + rnd()) / N); }
-    for (i = N - 1; i > 0; i--) { var j = Math.floor(rnd() * (i + 1)); var t = py[i]; py[i] = py[j]; py[j] = t; }
+    // full-factorial grid, as in the HEART DOE
+    var G = 6, N = G * G, px = [], py = [];
+    for (var i = 0; i < N; i++) { px.push(0.07 + 0.86 * (i % G) / (G - 1)); py.push(0.07 + 0.86 * Math.floor(i / G) / (G - 1)); }
     var pts = px.map(function (x, k) { return { x: x, y: py[k], f: f(x, py[k]) }; });
 
     // Least-squares quadratic response surface
@@ -593,8 +575,8 @@
       // frame & labels
       ctx.strokeStyle = 'rgba(255,255,255,.18)'; ctx.strokeRect(X(0), Y(1), pw, ph);
       ctx.fillStyle = '#8b95a7'; ctx.font = '500 12px "Inter Tight", sans-serif';
-      ctx.textAlign = 'center'; ctx.fillText('Design variable x₁  ·  e.g. wing loading', X(0.5), H - 16);
-      ctx.save(); ctx.translate(16, Y(0.5)); ctx.rotate(-Math.PI / 2); ctx.fillText('x₂  ·  e.g. power split', 0, 0); ctx.restore();
+      ctx.textAlign = 'center'; ctx.fillText('Design variable x₁  ·  wing area', X(0.5), H - 16);
+      ctx.save(); ctx.translate(16, Y(0.5)); ctx.rotate(-Math.PI / 2); ctx.fillText('x₂  ·  gas-turbine power', 0, 0); ctx.restore();
       ctx.textAlign = 'left';
       // DOE points
       var nPts = phase === 0 ? Math.floor(clamp((now - start[0]) / 1700, 0, 1) * N) : N;
@@ -897,6 +879,7 @@
   var ticking = false;
   function onScroll() {
     ticking = false;
+    if (window.updateHeart) window.updateHeart();
     var vh = window.innerHeight, sy = window.scrollY, docH = document.documentElement.scrollHeight;
     progressFill.style.transform = 'scaleX(' + clamp(sy / (docH - vh), 0, 1) + ')';
 
@@ -933,12 +916,148 @@
   window.addEventListener('scroll', function () { if (!ticking) { ticking = true; requestAnimationFrame(onScroll); } }, { passive: true });
   window.addEventListener('resize', onScroll);
 
-  /* Reveal on scroll */
+  /* Reveal on scroll: Motion when available, CSS classes otherwise */
   var revealIO = new IntersectionObserver(function (es) {
     es.forEach(function (e) { if (e.isIntersecting) { e.target.classList.add('in'); revealIO.unobserve(e.target); } });
   }, { threshold: 0.12, rootMargin: '0px 0px -40px 0px' });
-  $$('[data-reveal]').forEach(function (el) { revealIO.observe(el); });
+  var useMotion = !!(M && !REDUCED);
+  if (useMotion) document.documentElement.classList.add('motion');
+  $$('[data-reveal]').forEach(function (el) {
+    if (!useMotion) { revealIO.observe(el); return; }
+    M.inView(el, function () {
+      var d = parseFloat(el.style.getPropertyValue('--d')) || 0;
+      el.classList.add('in');
+      M.animate(el, { opacity: [0, 1], transform: ['translateY(40px)', 'translateY(0px)'] }, { duration: 1, delay: d, ease: [0.22, 1, 0.36, 1] });
+    }, { margin: '0px 0px -8% 0px' });
+  });
 
+  /* Headings: words rise one after another */
+  function splitWords(el) {
+    var out = [];
+    Array.prototype.slice.call(el.childNodes).forEach(function (n) {
+      if (n.nodeType === 3) {
+        n.textContent.split(/(\s+)/).forEach(function (part) {
+          if (!part) return;
+          if (/^\s+$/.test(part)) { el.insertBefore(document.createTextNode(' '), n); return; }
+          var w = document.createElement('span'), i = document.createElement('span');
+          w.className = 'wd'; i.className = 'wi'; i.textContent = part; w.appendChild(i); el.insertBefore(w, n); out.push(i);
+        });
+        el.removeChild(n);
+      } else if (n.nodeType === 1 && n.tagName !== 'BR') out = out.concat(splitWords(n));
+    });
+    return out;
+  }
+  $$('.split').forEach(function (h) {
+    var ws = splitWords(h);
+    if (!useMotion) return;
+    ws.forEach(function (w) { w.style.transform = 'translateY(115%)'; });
+    M.inView(h, function () {
+      M.animate(ws, { transform: ['translateY(115%)', 'translateY(0%)'] }, { duration: 0.95, delay: M.stagger(0.06), ease: [0.22, 1, 0.36, 1] });
+    }, { margin: '0px 0px -10% 0px' });
+  });
+
+  /* Marquee reacts to scroll velocity */
+  if (lenis) {
+    var mqTrack = $('#marquee'), mqBox = $('.marquee'), mqAnim = null;
+    lenis.on('scroll', function (e) {
+      if (!mqAnim) mqAnim = mqTrack.getAnimations ? mqTrack.getAnimations()[0] : null;
+      var v = e.velocity || 0;
+      if (mqAnim) mqAnim.playbackRate = 1 + Math.min(7, Math.abs(v) * 0.3);
+      mqBox.style.transform = 'skewY(' + clamp(-v * 0.06, -2.5, 2.5) + 'deg)';
+    });
+  }
+
+  /* Photo badge: spread the ring text exactly once around the circle */
+  (function badgeFit() {
+    var t = $('#badgeText'), p = $('#badgePath');
+    if (!t || !t.getComputedTextLength) return;
+    function fit() {
+      var C = 2 * Math.PI * 52, n = p.textContent.length;
+      t.style.letterSpacing = '0px';
+      var len = t.getComputedTextLength();
+      if (len > 0) t.style.letterSpacing = ((C - len) / n) + 'px';
+    }
+    (document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve()).then(fit);
+  })();
+
+  /* Quick search: Ctrl/⌘ K */
+  (function palette() {
+    var box = $('#palette'), input = $('#palInput'), list = $('#palList'), kBtn = $('#kBtn');
+    var mac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
+    $('#kKey').textContent = mac ? '⌘ K' : 'Ctrl K';
+    var items = [];
+    $$('main section[id]').forEach(function (s) {
+      var lab = $('.label', s);
+      if (lab) items.push({ kind: 'Section', title: lab.textContent.replace(/^\d+\s*—\s*/, ''), run: function () { scrollToTarget(s, s.id === 'heart' ? 0 : null); } });
+    });
+    D.publications.forEach(function (p) {
+      items.push({ kind: p.type, title: p.title, sub: p.venue, run: function () {
+        if (p.doi) window.open('https://doi.org/' + p.doi, '_blank', 'noopener'); else scrollToTarget($('#publications'));
+      } });
+    });
+    items.push({ kind: 'Action', title: 'Copy my email address', sub: P.email, run: function () { if (navigator.clipboard) navigator.clipboard.writeText(P.email); } });
+    items.push({ kind: 'Action', title: 'Write me an email', sub: P.email, run: function () { location.href = 'mailto:' + P.email; } });
+    P.links.forEach(function (l) { items.push({ kind: 'Link', title: l.label, sub: l.url.replace(/^https?:\/\/(www\.)?/, ''), run: function () { window.open(l.url, '_blank', 'noopener'); } }); });
+    var sel = 0, shown = [];
+    function render() {
+      var q = input.value.trim().toLowerCase();
+      shown = items.filter(function (it) { return !q || (it.title + ' ' + (it.sub || '') + ' ' + it.kind).toLowerCase().indexOf(q) !== -1; }).slice(0, 9);
+      sel = Math.min(sel, Math.max(0, shown.length - 1));
+      list.innerHTML = shown.length ? shown.map(function (it, i) {
+        return '<li role="option" data-i="' + i + '" aria-selected="' + (i === sel) + '"><span class="pk">' + esc(it.kind) + '</span><b>' + esc(it.title) + '</b>' + (it.sub ? '<small>' + esc(it.sub) + '</small>' : '') + '</li>';
+      }).join('') : '<li class="empty">Nothing found</li>';
+    }
+    function openP() {
+      box.hidden = false; input.value = ''; sel = 0; render();
+      setTimeout(function () { input.focus(); }, 20);
+      if (lenis) lenis.stop();
+      if (useMotion) M.animate($('.palette-box'), { opacity: [0, 1], transform: ['scale(.96) translateY(-10px)', 'scale(1) translateY(0px)'] }, { duration: 0.28, ease: [0.22, 1, 0.36, 1] });
+    }
+    function closeP() { box.hidden = true; if (lenis) lenis.start(); }
+    function go(i) { var it = shown[i]; if (!it) return; closeP(); it.run(); }
+    kBtn.addEventListener('click', openP);
+    document.addEventListener('keydown', function (e) {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); if (box.hidden) openP(); else closeP(); return; }
+      if (box.hidden) return;
+      if (e.key === 'Escape') closeP();
+      else if (e.key === 'ArrowDown') { sel = Math.min(shown.length - 1, sel + 1); render(); e.preventDefault(); }
+      else if (e.key === 'ArrowUp') { sel = Math.max(0, sel - 1); render(); e.preventDefault(); }
+      else if (e.key === 'Enter') { go(sel); e.preventDefault(); }
+    });
+    input.addEventListener('input', function () { sel = 0; render(); });
+    list.addEventListener('click', function (e) { var li = e.target.closest('li[data-i]'); if (li) go(+li.dataset.i); });
+    list.addEventListener('pointermove', function (e) {
+      var li = e.target.closest('li[data-i]'); if (li && +li.dataset.i !== sel) { sel = +li.dataset.i; render(); }
+    });
+    box.addEventListener('click', function (e) { if (e.target === box) closeP(); });
+  })();
+
+  /* Pre-loader: counts while the 3D aircraft is built */
+  (function loader() {
+    var el = $('#loader'); if (!el) return;
+    var num = $('#loaderNum'), bar = $('#loaderBar'), msg = $('#loaderMsg'), pl = $('#loaderPlane');
+    pl.innerHTML = planform(); setArch(pl, 'fc');
+    var sn = $('.stretch-note', pl); if (sn) sn.remove();
+    var start = performance.now(), ready = document.documentElement.classList.contains('no-webgl'), done = false, shown = 0;
+    window.addEventListener('plane3d:ready', function () { ready = true; });
+    function finish() {
+      if (done) return; done = true;
+      msg.textContent = 'Converged ✓'; num.textContent = '100'; bar.style.transform = 'scaleX(1)';
+      setTimeout(function () {
+        el.classList.add('out'); document.documentElement.classList.add('loaded');
+        setTimeout(function () { el.remove(); }, 1100);
+      }, 320);
+    }
+    (function tick(now) {
+      if (done) return;
+      var t = now - start, target = ready ? 100 : Math.min(90, t / 20);
+      shown += (target - shown) * 0.12; if (ready && shown > 99) shown = 100;
+      num.textContent = Math.round(shown); bar.style.transform = 'scaleX(' + (shown / 100) + ')';
+      if ((ready && shown >= 99.5 && t > 1000) || t > 7000) finish(); else requestAnimationFrame(tick);
+    })(start);
+  })();
+
+  /* Active nav link */
   /* Active nav link */
   var navLinks = $$('.nav-links a');
   var navIO = new IntersectionObserver(function (es) {
@@ -959,10 +1078,11 @@
   burger.addEventListener('click', function () {
     var open = burger.getAttribute('aria-expanded') !== 'true';
     burger.setAttribute('aria-expanded', open); menu.hidden = !open;
+    if (lenis) { if (open) lenis.stop(); else lenis.start(); }
     document.body.style.overflow = open ? 'hidden' : '';
   });
   $$('a', menu).forEach(function (a) {
-    a.addEventListener('click', function () { burger.setAttribute('aria-expanded', 'false'); menu.hidden = true; document.body.style.overflow = ''; });
+    a.addEventListener('click', function () { burger.setAttribute('aria-expanded', 'false'); menu.hidden = true; document.body.style.overflow = ''; if (lenis) lenis.start(); });
   });
 
   /* Magnetic buttons + custom cursor (mouse only) */

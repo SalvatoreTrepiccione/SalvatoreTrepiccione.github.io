@@ -44,7 +44,7 @@ window.SITE = {
 
   // "Now" section — what you're working on these days. status: short label on the card.
   now: [
-    { status: "Writing", title: "PhD dissertation", text: "Multidisciplinary design exploration of multi-source hybrid-electric regional aircraft — expected October 2027.", tag: "PhD" },
+    { status: "Writing", title: "PhD dissertation", text: "Multidisciplinary design exploration of multi-source hybrid-electric regional aircraft — expected October 2027.", tag: "Thesis" },
     { status: "Running", title: "Design-space exploration", text: "Mapping the feasible design space of an 80-passenger fuel-cell regional aircraft (AST-2 FC) with HEART.", tag: "HEART" },
     { status: "Target Q1 2027", title: "First-author journal article", text: "A full journal paper from my PhD research on hybrid-electric and hydrogen regional aircraft.", tag: "Journal" },
     { status: "Jan — Jul 2027", title: "Research stay at DLR", text: "Six months at the German Aerospace Center (DLR) at ZAL, the Center of Applied Aeronautical Research in Hamburg, from 18 January to 18 July 2027.", tag: "Abroad" },
